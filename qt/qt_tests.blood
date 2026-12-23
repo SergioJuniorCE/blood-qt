@@ -13,6 +13,7 @@ test "lifecycle, invalid data, FIFO, size limits and Qt.quit" {
         assert next() == .Some("")
         assert next() == .Some("Łódź 🦀")
         assert next() == .Some("bounded")
+        assert next() == .Some("handle")
         assert next() == .None
         assert !wait(2000)
     }

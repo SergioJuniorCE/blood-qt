@@ -36,6 +36,7 @@ On the GUI thread, provide `qt.Host`, call `qt.open()` once and use `defer qt.cl
 | `qt.boolean("ready", flag)` | `Blood.state.ready` |
 | `qt.json("rows", json)` | `Blood.state.rows` as an array or object |
 | `qt.next()` returning `Option<str>` | `Blood.send("increment")` |
+| A window's native handle, for your own native code | `Blood.windowId(window)`, a decimal string, `"0"` until first shown |
 
 Use ordinary property names that do not shadow Qt object members. Invalid JSON returns false and keeps the prior value. Use strings for integers beyond JavaScript's safe range. `qt.wait(ms)` dispatches events until a message or timeout, returning false on Qt.quit(), Qt.exit() or the last window closing. Drain messages between waits. Sending returns false for a full queue (256 messages) or a message over 65,536 UTF-16 units.
 

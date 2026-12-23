@@ -8,6 +8,7 @@
 #include <QQmlPropertyMap>
 #include <QQueue>
 #include <QTimer>
+#include <QWindow>
 #include <cstring>
 #include <memory>
 
@@ -28,6 +29,12 @@ public:
         messages.enqueue(message.toUtf8());
         loop.quit();
         return true;
+    }
+
+    // The native handle of a window, such as an HWND, as a decimal string. "0" until the window is first shown.
+    Q_INVOKABLE QString windowId(QObject *window) const {
+        const auto *w = qobject_cast<QWindow *>(window);
+        return QString::number(w && w->handle() ? quint64(w->winId()) : 0);
     }
 
     void quit() {
