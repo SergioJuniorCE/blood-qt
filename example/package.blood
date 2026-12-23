@@ -1,0 +1,5 @@
+Package {
+    name: "counter"
+    entry: "counter.main"
+    deps: [Dep { name: "qt", allow_ffi: true }]
+}

@@ -1,0 +1,29 @@
+namespace counter
+
+pub fn main() -> u8 {
+    provide { qt.Host, std.sys.Host } {
+        if !qt.open() { return 1 }
+        defer qt.close()
+        let args = std.os.args()
+        let smoke = args.len() == 1 && args[0] == "--smoke"
+        qt.boolean("smoke", smoke)
+        qt.text("caption", "Qt ↔ Blood")
+        let count: f64 = 0.0
+        qt.number("count", count)
+        if !qt.load("example/Main.qml") { return 2 }
+        let turns: i32 = 0
+        while qt.wait(250) {
+            if qt.next() is .Some(action) {
+                if action == "increment" {
+                    count += 1.0
+                    qt.number("count", count)
+                } else if smoke && action == "Qt ↔ Blood: 1" && count == 1.0 {
+                    return 0
+                }
+            }
+            turns += 1
+            if smoke && turns > 20 { return 3 }
+        }
+        if smoke { 4 } else { 0 }
+    }
+}

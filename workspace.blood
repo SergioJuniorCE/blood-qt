@@ -1,0 +1,4 @@
+Workspace {
+    members: ["qt", "example"]
+    toolchain: "0.0.19"
+}

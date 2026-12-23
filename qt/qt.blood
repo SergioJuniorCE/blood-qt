@@ -1,0 +1,45 @@
+/// Qt Quick on the main thread. Byte slices are borrowed only for the duration of a call.
+namespace qt
+
+pub extern service Host {
+    fn start() -> i32 = "bqt_open";
+    fn stop() = "bqt_close";
+    fn add_path(path: [u8]) = "bqt_import";
+    fn load_file(path: [u8]) -> i32 = "bqt_load";
+    fn set_text(key: [u8], value: [u8]) = "bqt_text";
+    fn set_number(key: [u8], value: f64) = "bqt_number";
+    fn set_bool(key: [u8], value: i32) = "bqt_bool";
+    fn set_json(key: [u8], value: [u8]) -> i32 = "bqt_json";
+    fn wait_ms(ms: i32) -> i32 = "bqt_wait";
+    fn size() -> i32 = "bqt_size";
+    fn read(mut dst: [u8]) -> i32 = "bqt_read";
+}
+
+pub fn open() -> bool needs { Host } { Host.start() != 0 }
+pub fn close() needs { Host } { Host.stop() }
+pub fn import_path(path: str) needs { Host } { Host.add_path(std.bytes.of_str(path)) }
+pub fn load(path: str) -> bool needs { Host } { Host.load_file(std.bytes.of_str(path)) != 0 }
+
+/// Bind to Blood.state.key in QML. Use a distinct, non-reserved property name for each key.
+pub fn text(key: str, value: str) needs { Host } {
+    Host.set_text(std.bytes.of_str(key), std.bytes.of_str(value))
+}
+pub fn number(key: str, value: f64) needs { Host } { Host.set_number(std.bytes.of_str(key), value) }
+pub fn boolean(key: str, value: bool) needs { Host } { Host.set_bool(std.bytes.of_str(key), if value { 1 } else { 0 }) }
+
+/// An object or array. Invalid JSON leaves the old value in place.
+pub fn json(key: str, value: str) -> bool needs { Host } {
+    Host.set_json(std.bytes.of_str(key), std.bytes.of_str(value)) != 0
+}
+
+/// Process GUI events until a message arrives or the timer expires. False on quit.
+pub fn wait(ms: i32) -> bool needs { Host } { Host.wait_ms(ms) != 0 }
+
+/// One UTF-8 message sent by Blood.send() in QML, including an empty string.
+pub fn next() -> Option<str> needs { Host } {
+    let n = Host.size()
+    if n < 0 { return .None }
+    let data: Vec<u8> = [0u8 for _ in 0..n.to_u64()]
+    if Host.read(mut data) != n { return .None }
+    .Some(std.text.from_utf8_lossy(data))
+}

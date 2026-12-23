@@ -1,0 +1,19 @@
+namespace qt
+
+test "lifecycle, invalid data, FIFO, size limits and Qt.quit" {
+    provide { Host } {
+        assert !wait(0)
+        assert open()
+        defer close()
+        assert !open()
+        assert !load("tests/missing.qml")
+        assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
+        assert !json("rows", "[")
+        assert load("tests/Probe.qml")
+        assert next() == .Some("")
+        assert next() == .Some("Łódź 🦀")
+        assert next() == .Some("bounded")
+        assert next() == .None
+        assert !wait(2000)
+    }
+}
