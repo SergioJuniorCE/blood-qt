@@ -3,7 +3,7 @@ Package {
     caps: []
     ffi: Ffi {
         symbols: ["bqt_open", "bqt_close", "bqt_import", "bqt_load", "bqt_text", "bqt_number",
-                  "bqt_bool", "bqt_json", "bqt_wait", "bqt_trim", "bqt_size", "bqt_read"]
+                  "bqt_bool", "bqt_json", "bqt_wait", "bqt_trim", "bqt_fallbacks", "bqt_size", "bqt_read"]
         common: Link { libs: ["bloodqt"] }
     }
 }

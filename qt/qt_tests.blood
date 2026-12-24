@@ -10,6 +10,7 @@ test "lifecycle, invalid data, FIFO, size limits and Qt.quit" {
         assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
         assert !json("rows", "[")
         assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
+        assert fallbacks("Sans\nSerif", "ja:Nowhere\n*a\nAlso nowhere")
         assert load("tests/Probe.qml")
         assert next() == .Some("")
         assert next() == .Some("Łódź 🦀")

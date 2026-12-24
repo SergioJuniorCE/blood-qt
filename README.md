@@ -39,6 +39,7 @@ On the GUI thread, provide `qt.Host`, call `qt.open()` once and use `defer qt.cl
 | A window's native handle, for your own native code | `Blood.windowId(window)`, a decimal string, `"0"` until first shown |
 | Free a hidden window's graphics memory | `Blood.releaseGraphics(window)`, `false` while it shows |
 | Free unused script objects once a page has settled | `qt.trim()` |
+| Choose where to find characters a font lacks, without Qt loading every font | `qt.fallbacks("Segoe UI", "Segoe UI Emoji\nSegoe UI Symbol")` |
 | End `qt.wait` from another thread on Windows | Post the registered message `BloodQtWake` to the thread that called `qt.open` with `PostThreadMessage` |
 
 Use ordinary property names that do not shadow Qt object members. Invalid JSON returns false and keeps the prior value. Use strings for integers beyond JavaScript's safe range. `qt.wait(ms)` dispatches events until a message or timeout, returning false on Qt.quit(), Qt.exit() or the last window closing. Drain messages between waits. Sending returns false for a full queue (256 messages) or a message over 65,536 UTF-16 units.

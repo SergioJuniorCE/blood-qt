@@ -12,6 +12,7 @@ pub extern service Host {
     fn set_json(key: [u8], value: [u8]) -> i32 = "bqt_json";
     fn wait_ms(ms: i32) -> i32 = "bqt_wait";
     fn trim_memory() = "bqt_trim";
+    fn set_fallbacks(fonts: [u8], instead: [u8]) -> i32 = "bqt_fallbacks";
     fn size() -> i32 = "bqt_size";
     fn read(mut dst: [u8]) -> i32 = "bqt_read";
 }
@@ -38,6 +39,14 @@ pub fn wait(ms: i32) -> bool needs { Host } { Host.wait_ms(ms) != 0 }
 
 /// Give back the script objects that nothing uses. Worth calling once a page has settled.
 pub fn trim() needs { Host } { Host.trim_memory() }
+
+/// Which families to look in, in order, for a character these fonts lack. Qt loads every installed font to find out
+/// by itself, which takes seconds on a computer with many. One name a line. `*Nerd Font` is the first family with that
+/// in its name, and `ja:Yu Gothic UI` comes first where Windows speaks Japanese. Ask again when the fonts change.
+/// False when this Qt can't be told.
+pub fn fallbacks(fonts: str, instead: str) -> bool needs { Host } {
+    Host.set_fallbacks(std.bytes.of_str(fonts), std.bytes.of_str(instead)) != 0
+}
 
 /// One UTF-8 message sent by Blood.send() in QML, including an empty string.
 pub fn next() -> Option<str> needs { Host } {

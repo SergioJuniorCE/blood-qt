@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.21)
 project(bloodqt LANGUAGES CXX)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Quick)
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)
 add_library(bloodqt SHARED native/bridge.cpp native/bridge.h)
 set_target_properties(bloodqt PROPERTIES AUTOMOC ON CXX_VISIBILITY_PRESET hidden)
 target_compile_features(bloodqt PRIVATE cxx_std_17)
 target_link_libraries(bloodqt PRIVATE Qt6::Quick)
+# For bqt_fallbacks, which does nothing without it
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(bloodqt PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(bloodqt PRIVATE BQT_FONTS)
+endif()

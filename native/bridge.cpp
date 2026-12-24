@@ -1,4 +1,9 @@
 #include "bridge.h"
+#ifdef BQT_FONTS
+#include <QFontDatabase>
+#include <private/qfontdatabase_p.h>
+#endif
+#include <QLocale>
 #include <QAbstractNativeEventFilter>
 #include <QCryptographicHash>
 #include <QDir>
@@ -191,6 +196,46 @@ void bqt_trim() {
     if (!runtime) return;
     // Not trimComponentCache: Qt 6.10.2 frees scripts with it that are still in use, and then crashes
     runtime->engine.collectGarbage();
+}
+
+int32_t bqt_fallbacks(const char *fonts, size_t n, const char *instead, size_t len) {
+    if (!runtime) return 0;
+#ifdef BQT_FONTS
+    const QStringList wanted = utf8(fonts, n).split(u'\n', Qt::SkipEmptyParts), installed = QFontDatabase::families();
+    const QString language = QLocale::system().name().section(u'_', 0, 0);
+    QStringList found;
+    for (QString name : utf8(instead, len).split(u'\n', Qt::SkipEmptyParts)) {
+        bool first = false;
+        if (const auto colon = name.indexOf(u':'); colon > 0) {
+            first = name.left(colon) == language;
+            name.remove(0, colon + 1);
+        }
+        const bool part = name.startsWith(u'*');
+        if (part) name.remove(0, 1);
+        for (const QString &family : installed) {
+            if (part ? !family.contains(name, Qt::CaseInsensitive) : family.compare(name, Qt::CaseInsensitive) != 0) continue;
+            if (!found.contains(family)) first ? found.prepend(family) : found.append(family);
+            break;
+        }
+    }
+    if (found.isEmpty()) return 1;
+    // What Qt would remember after looking through all of them. It forgets when a font comes or goes.
+    auto &known = QFontDatabasePrivate::instance()->fallbacksCache;
+    known.setMaxCost(std::max<qsizetype>(known.maxCost(), 256 + wanted.size() * 2 * QFontDatabasePrivate::ScriptCount));
+    for (const QString &family : wanted) {
+        for (const auto style : {QFont::StyleNormal, QFont::StyleItalic}) {
+            for (int script = 0; script < QFontDatabasePrivate::ScriptCount; ++script) {
+                auto *list = new QStringList(found);
+                if (script == QFontDatabasePrivate::Script_Emoji && list->removeOne(QStringLiteral("Segoe UI Emoji"))) list->prepend(QStringLiteral("Segoe UI Emoji"));
+                known.insert({family, style, QFont::AnyStyle, script}, list);
+            }
+        }
+    }
+    return 1;
+#else
+    Q_UNUSED(fonts) Q_UNUSED(n) Q_UNUSED(instead) Q_UNUSED(len)
+    return 0;
+#endif
 }
 
 int32_t bqt_size() {
