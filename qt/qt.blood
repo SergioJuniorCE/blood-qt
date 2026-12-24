@@ -36,7 +36,7 @@ pub fn json(key: str, value: str) -> bool needs { Host } {
 /// Process GUI events until a message arrives or the timer expires. False on quit.
 pub fn wait(ms: i32) -> bool needs { Host } { Host.wait_ms(ms) != 0 }
 
-/// Give back the compiled QML and script objects that nothing uses. Worth calling once a page has settled.
+/// Give back the script objects that nothing uses. Worth calling once a page has settled.
 pub fn trim() needs { Host } { Host.trim_memory() }
 
 /// One UTF-8 message sent by Blood.send() in QML, including an empty string.

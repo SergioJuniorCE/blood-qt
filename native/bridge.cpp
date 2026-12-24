@@ -189,7 +189,7 @@ int32_t bqt_wait(int32_t ms) {
 
 void bqt_trim() {
     if (!runtime) return;
-    runtime->engine.trimComponentCache();
+    // Not trimComponentCache: Qt 6.10.2 frees scripts with it that are still in use, and then crashes
     runtime->engine.collectGarbage();
 }
 
