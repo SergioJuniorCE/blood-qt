@@ -9,12 +9,15 @@ test "lifecycle, invalid data, FIFO, size limits and Qt.quit" {
         assert !load("tests/missing.qml")
         assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
         assert !json("rows", "[")
+        assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
         assert load("tests/Probe.qml")
         assert next() == .Some("")
         assert next() == .Some("Łódź 🦀")
         assert next() == .Some("bounded")
         assert next() == .Some("handle")
+        assert next() == .Some("released")
         assert next() == .None
+        trim()
         assert !wait(2000)
     }
 }

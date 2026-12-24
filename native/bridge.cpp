@@ -1,4 +1,6 @@
 #include "bridge.h"
+#include <QAbstractNativeEventFilter>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QEventLoop>
 #include <QGuiApplication>
@@ -7,10 +9,14 @@
 #include <QQmlContext>
 #include <QQmlPropertyMap>
 #include <QQueue>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QWindow>
 #include <cstring>
 #include <memory>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
 QString utf8(const char *p, size_t n) {
@@ -37,6 +43,19 @@ public:
         return QString::number(w && w->handle() ? quint64(w->winId()) : 0);
     }
 
+    // Gives back what a hidden window holds on the graphics card. It is made again when the window shows.
+    Q_INVOKABLE bool releaseGraphics(QObject *window) const {
+        auto *w = qobject_cast<QQuickWindow *>(window);
+        if (!w || w->isVisible()) return false;
+        // Qt releases them only for a window that doesn't keep them
+        w->setPersistentGraphics(false);
+        w->setPersistentSceneGraph(false);
+        w->releaseResources();
+        w->setPersistentGraphics(true);
+        w->setPersistentSceneGraph(true);
+        return true;
+    }
+
     void quit() {
         running = false;
         loop.quit();
@@ -44,20 +63,62 @@ public:
 
     QQmlPropertyMap fields;
     QQueue<QByteArray> messages;
+    // What each key was last set to, as a hash. A repeat costs no parsing and no bindings.
+    QHash<QByteArray, QByteArray> sent;
     QEventLoop loop;
+    QTimer timer;
     bool running = true;
 };
 
+#ifdef Q_OS_WIN
+// Another thread ends the wait early by posting "BloodQtWake" to this one with PostThreadMessage.
+struct Waker final : QAbstractNativeEventFilter {
+    explicit Waker(Channel &c) : channel(c) {}
+    bool nativeEventFilter(const QByteArray &, void *message, qintptr *) override {
+        const auto *m = static_cast<const MSG *>(message);
+        if (m->hwnd || m->message != wake) return false;
+        channel.loop.quit();
+        return true;
+    }
+    const UINT wake = RegisterWindowMessageW(L"BloodQtWake");
+    Channel &channel;
+};
+#endif
+
 // Destruction order matters. QML bindings may still use the channel during shutdown.
 struct Runtime {
+    // Before the app, which reads it
+    const bool prepared = prepare();
     int argc = 1;
     char name[9] = "blood-qt";
     char *argv[2] = {name, nullptr};
     QGuiApplication app{argc, argv};
     Channel channel;
     QQmlApplicationEngine engine;
+#ifdef Q_OS_WIN
+    Waker waker{channel};
+#endif
+
+    static bool prepare() {
+#ifdef Q_OS_WIN
+        // Direct3D draws every window, so none needs a second surface for GDI, nor a thread to follow the screen's rate
+        if (!qEnvironmentVariableIsSet("QT_QPA_DISABLE_REDIRECTION_SURFACE") && qgetenv("QT_QUICK_BACKEND") != "software")
+            _putenv_s("QT_QPA_DISABLE_REDIRECTION_SURFACE", "1");
+        if (!qEnvironmentVariableIsSet("QT_D3D_NO_VBLANK_THREAD")) _putenv_s("QT_D3D_NO_VBLANK_THREAD", "1");
+        // Qt reads the C runtime's copy. Programs started from here get Windows' copy
+        SetEnvironmentVariableW(L"QT_QPA_DISABLE_REDIRECTION_SURFACE", nullptr);
+        SetEnvironmentVariableW(L"QT_D3D_NO_VBLANK_THREAD", nullptr);
+#endif
+        return true;
+    }
 
     Runtime() {
+#ifdef Q_OS_WIN
+        app.installNativeEventFilter(&waker);
+#endif
+        channel.timer.setSingleShot(true);
+        channel.timer.setTimerType(Qt::CoarseTimer);
+        QObject::connect(&channel.timer, &QTimer::timeout, &channel.loop, &QEventLoop::quit);
         app.setQuitOnLastWindowClosed(false);
         engine.rootContext()->setContextProperty("Blood", &channel);
         QObject::connect(&app, &QGuiApplication::lastWindowClosed, &channel, &Channel::quit);
@@ -102,8 +163,13 @@ void bqt_bool(const char *key, size_t n, int32_t v) {
 
 int32_t bqt_json(const char *key, size_t n, const char *v, size_t len) {
     if (!runtime || !len) return 0;
-    auto doc = QJsonDocument::fromJson(QByteArray::fromRawData(v, qsizetype(len)));
+    const auto text = QByteArray::fromRawData(v, qsizetype(len));
+    const auto hash = QCryptographicHash::hash(text, QCryptographicHash::Sha1);
+    auto &last = runtime->channel.sent[QByteArray(key, qsizetype(n))];
+    if (last == hash) return 1;
+    auto doc = QJsonDocument::fromJson(text);
     if (doc.isNull()) return 0;
+    last = hash;
     runtime->channel.fields.insert(utf8(key, n), doc.toVariant());
     return 1;
 }
@@ -112,15 +178,19 @@ int32_t bqt_wait(int32_t ms) {
     if (!runtime) return 0;
     auto &c = runtime->channel;
     if (c.running && c.messages.isEmpty() && ms > 0) {
-        QTimer timer;
-        timer.setSingleShot(true);
-        QObject::connect(&timer, &QTimer::timeout, &c.loop, &QEventLoop::quit);
-        timer.start(ms);
+        c.timer.start(ms);
         c.loop.exec();
+        c.timer.stop();
     } else {
         QCoreApplication::processEvents();
     }
     return c.running;
+}
+
+void bqt_trim() {
+    if (!runtime) return;
+    runtime->engine.trimComponentCache();
+    runtime->engine.collectGarbage();
 }
 
 int32_t bqt_size() {

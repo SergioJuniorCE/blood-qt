@@ -11,6 +11,7 @@ pub extern service Host {
     fn set_bool(key: [u8], value: i32) = "bqt_bool";
     fn set_json(key: [u8], value: [u8]) -> i32 = "bqt_json";
     fn wait_ms(ms: i32) -> i32 = "bqt_wait";
+    fn trim_memory() = "bqt_trim";
     fn size() -> i32 = "bqt_size";
     fn read(mut dst: [u8]) -> i32 = "bqt_read";
 }
@@ -34,6 +35,9 @@ pub fn json(key: str, value: str) -> bool needs { Host } {
 
 /// Process GUI events until a message arrives or the timer expires. False on quit.
 pub fn wait(ms: i32) -> bool needs { Host } { Host.wait_ms(ms) != 0 }
+
+/// Give back the compiled QML and script objects that nothing uses. Worth calling once a page has settled.
+pub fn trim() needs { Host } { Host.trim_memory() }
 
 /// One UTF-8 message sent by Blood.send() in QML, including an empty string.
 pub fn next() -> Option<str> needs { Host } {

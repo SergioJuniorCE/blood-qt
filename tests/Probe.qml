@@ -9,6 +9,9 @@ Item {
         const before = Blood.windowId(window)
         window.show()
         Blood.send(before === "0" && Number(Blood.windowId(window)) > 0 && Blood.windowId(null) === "0" ? "handle" : "failed")
+        const shown = Blood.releaseGraphics(window)
+        window.hide()
+        Blood.send(!shown && Blood.releaseGraphics(window) && !Blood.releaseGraphics(null) ? "released" : "failed")
     }
     Timer {
         running: true

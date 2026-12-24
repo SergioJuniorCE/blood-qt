@@ -24,6 +24,7 @@ BQT void bqt_number(const char *key, size_t n, double value);
 BQT void bqt_bool(const char *key, size_t n, int32_t value);
 BQT int32_t bqt_json(const char *key, size_t n, const char *json, size_t len);
 BQT int32_t bqt_wait(int32_t ms);
+BQT void bqt_trim(void);
 BQT int32_t bqt_size(void);
 BQT int32_t bqt_read(char *dst, size_t capacity);
 #ifdef __cplusplus
