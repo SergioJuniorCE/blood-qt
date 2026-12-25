@@ -15,6 +15,7 @@
 #include <QQmlPropertyMap>
 #include <QQueue>
 #include <QQuickWindow>
+#include <QResource>
 #include <QTimer>
 #include <QWindow>
 #include <cstring>
@@ -146,11 +147,16 @@ void bqt_import(const char *p, size_t n) {
     if (runtime) runtime->engine.addImportPath(QDir(utf8(p, n)).absolutePath());
 }
 
+int32_t bqt_resources(const char *p, size_t n) {
+    return runtime && QResource::registerResource(QFileInfo(utf8(p, n)).absoluteFilePath());
+}
+
 int32_t bqt_load(const char *p, size_t n) {
     if (!runtime) return 0;
     auto &engine = runtime->engine;
     const auto before = engine.rootObjects().size();
-    engine.load(QUrl::fromLocalFile(QFileInfo(utf8(p, n)).absoluteFilePath()));
+    const QString path = utf8(p, n);
+    engine.load(path.startsWith(u":/") ? QUrl(u"qrc" + path) : QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()));
     return engine.rootObjects().size() > before;
 }
 

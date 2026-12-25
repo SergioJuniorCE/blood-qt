@@ -7,6 +7,8 @@ test "lifecycle, invalid data, FIFO, size limits and Qt.quit" {
         defer close()
         assert !open()
         assert !load("tests/missing.qml")
+        assert !resources("tests/missing.rcc")
+        assert !load(":/missing.qml")
         assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")
         assert !json("rows", "[")
         assert json("rows", "[{\"name\":\"Łódź 🦀\"}]")

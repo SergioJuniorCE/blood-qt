@@ -5,6 +5,7 @@ pub extern service Host {
     fn start() -> i32 = "bqt_open";
     fn stop() = "bqt_close";
     fn add_path(path: [u8]) = "bqt_import";
+    fn add_resources(path: [u8]) -> i32 = "bqt_resources";
     fn load_file(path: [u8]) -> i32 = "bqt_load";
     fn set_text(key: [u8], value: [u8]) = "bqt_text";
     fn set_number(key: [u8], value: f64) = "bqt_number";
@@ -20,6 +21,9 @@ pub extern service Host {
 pub fn open() -> bool needs { Host } { Host.start() != 0 }
 pub fn close() needs { Host } { Host.stop() }
 pub fn import_path(path: str) needs { Host } { Host.add_path(std.bytes.of_str(path)) }
+/// Adds the files of a binary resource collection, made with `rcc --binary`. Their paths start with `:/`, for `load` and
+/// `import_path` too. On Windows QML loads much faster from one: Qt asks the shell about the name of each file on disk.
+pub fn resources(path: str) -> bool needs { Host } { Host.add_resources(std.bytes.of_str(path)) != 0 }
 pub fn load(path: str) -> bool needs { Host } { Host.load_file(std.bytes.of_str(path)) != 0 }
 
 /// Bind to Blood.state.key in QML. Use a distinct, non-reserved property name for each key.

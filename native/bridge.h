@@ -18,6 +18,7 @@ extern "C" {
 BQT int32_t bqt_open(void);
 BQT void bqt_close(void);
 BQT void bqt_import(const char *path, size_t len);
+BQT int32_t bqt_resources(const char *path, size_t len);
 BQT int32_t bqt_load(const char *path, size_t len);
 BQT void bqt_text(const char *key, size_t n, const char *value, size_t len);
 BQT void bqt_number(const char *key, size_t n, double value);
