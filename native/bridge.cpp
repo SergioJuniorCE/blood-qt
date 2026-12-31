@@ -41,7 +41,7 @@ QString utf8(const char *p, size_t n) {
 // gives back the images it is drawn to, and gets new ones when it shows.
 class Graphics final : public QObject {
 public:
-    explicit Graphics(QObject *app) {
+    Graphics(QObject *app, std::unique_ptr<QRhi> &card) : rhi(card) {
         if (qgetenv("QSG_RENDER_LOOP") == "basic" && qgetenv("QT_QUICK_BACKEND") != "software") app->installEventFilter(this);
     }
 
@@ -110,7 +110,7 @@ private:
             window->setGraphicsDevice(rhi ? QQuickGraphicsDevice::fromRhi(rhi.get()) : QQuickGraphicsDevice());
     }
 
-    std::unique_ptr<QRhi> rhi;
+    std::unique_ptr<QRhi> &rhi;
     QSet<QQuickWindow *> known;
     bool tried = false;
 };
@@ -182,14 +182,17 @@ struct Waker final : QAbstractNativeEventFilter {
 struct Runtime {
     // Before the app, which reads it
     const bool prepared = prepare();
+#ifdef BQT_SHARED_GRAPHICS
+    // Outlives the app, which cleans up windows that are left when it ends
+    std::unique_ptr<QRhi> card;
+#endif
     int argc = 1;
     char name[9] = "blood-qt";
     char *argv[2] = {name, nullptr};
     QGuiApplication app{argc, argv};
     Channel channel;
 #ifdef BQT_SHARED_GRAPHICS
-    // Outlives the engine and its windows
-    Graphics graphics{&app};
+    Graphics graphics{&app, card};
 #endif
     QQmlApplicationEngine engine;
 #ifdef Q_OS_WIN
