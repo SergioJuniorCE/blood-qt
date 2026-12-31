@@ -3,6 +3,11 @@
 #include <QFontDatabase>
 #include <private/qfontdatabase_p.h>
 #endif
+#ifdef BQT_SHARED_GRAPHICS
+#include <QQuickGraphicsDevice>
+#include <private/qquickwindow_p.h>
+#include <rhi/qrhi.h>
+#endif
 #include <QLocale>
 #include <QAbstractNativeEventFilter>
 #include <QCryptographicHash>
@@ -16,6 +21,7 @@
 #include <QQueue>
 #include <QQuickWindow>
 #include <QResource>
+#include <QSet>
 #include <QTimer>
 #include <QWindow>
 #include <cstring>
@@ -28,6 +34,87 @@ namespace {
 QString utf8(const char *p, size_t n) {
     return n ? QString::fromUtf8(p, qsizetype(n)) : QStringLiteral("");
 }
+
+#ifdef BQT_SHARED_GRAPHICS
+// Qt Quick opens the graphics card anew for each window, and a driver may take tens of megabytes and a dozen threads
+// each time. Here all windows share one opening, which Qt allows when one thread draws them all. A hidden window also
+// gives back the images it is drawn to, and gets new ones when it shows.
+class Graphics final : public QObject {
+public:
+    explicit Graphics(QObject *app) {
+        if (qgetenv("QSG_RENDER_LOOP") == "basic" && qgetenv("QT_QUICK_BACKEND") != "software") app->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() != QEvent::Show && event->type() != QEvent::Hide) return false;
+        auto *window = qobject_cast<QQuickWindow *>(object);
+        if (!window) return false;
+        if (event->type() == QEvent::Show) share(window);
+        // Not inside the frame that hid it
+        else QTimer::singleShot(0, window, [window] { release(window); });
+        return false;
+    }
+
+    static void release(QQuickWindow *window) {
+        auto *d = QQuickWindowPrivate::get(window);
+        if (window->isVisible() || !d->swapchain || !d->rhi || d->rhi->isRecordingFrame()) return;
+        // As Qt does it when a native window goes
+        delete d->rpDescForSwapchain;
+        d->rpDescForSwapchain = nullptr;
+        delete d->swapchain;
+        d->swapchain = nullptr;
+        delete d->depthStencilForSwapchain;
+        d->depthStencilForSwapchain = nullptr;
+        d->hasActiveSwapchain = d->hasRenderableSwapchain = d->swapchainJustBecameRenderable = false;
+    }
+
+private:
+    static std::unique_ptr<QRhi> create() {
+        QRhi::Flags flags = QRhi::SuppressSmokeTestWarnings;
+        if (qEnvironmentVariableIntValue("QSG_RHI_PREFER_SOFTWARE_RENDERER")) flags |= QRhi::PreferSoftwareRenderer;
+        const auto api = QQuickWindow::graphicsApi();
+#ifdef Q_OS_WIN
+        if (api == QSGRendererInterface::Direct3D11) {
+            QRhiD3D11InitParams params;
+            return std::unique_ptr<QRhi>(QRhi::create(QRhi::D3D11, &params, flags));
+        }
+#endif
+        if (api == QSGRendererInterface::Null) {
+            QRhiNullInitParams params;
+            return std::unique_ptr<QRhi>(QRhi::create(QRhi::Null, &params, flags));
+        }
+        return nullptr;
+    }
+
+    void share(QQuickWindow *window) {
+        if (known.contains(window) || QQuickWindowPrivate::get(window)->rhi) return;
+        if (!tried) {
+            tried = true;
+            rhi = create();
+        }
+        // Without one, Qt opens the card for the window by itself
+        if (!rhi) return;
+        known.insert(window);
+        connect(window, &QObject::destroyed, this, [this, window] { known.remove(window); });
+        connect(window, &QQuickWindow::sceneGraphInvalidated, this, &Graphics::renew, Qt::DirectConnection);
+        window->setGraphicsDevice(QQuickGraphicsDevice::fromRhi(rhi.get()));
+    }
+
+    // A driver update or crash ends every use of the card. Qt has each window let go of it and ask again.
+    void renew() {
+        if (!rhi || !rhi->isDeviceLost()) return;
+        // The other windows still have to let go of the old one
+        QTimer::singleShot(0, this, [old = std::shared_ptr<QRhi>(rhi.release())] {});
+        rhi = create();
+        for (auto *window : std::as_const(known))
+            window->setGraphicsDevice(rhi ? QQuickGraphicsDevice::fromRhi(rhi.get()) : QQuickGraphicsDevice());
+    }
+
+    std::unique_ptr<QRhi> rhi;
+    QSet<QQuickWindow *> known;
+    bool tried = false;
+};
+#endif
 
 class Channel final : public QObject {
     Q_OBJECT
@@ -100,6 +187,10 @@ struct Runtime {
     char *argv[2] = {name, nullptr};
     QGuiApplication app{argc, argv};
     Channel channel;
+#ifdef BQT_SHARED_GRAPHICS
+    // Outlives the engine and its windows
+    Graphics graphics{&app};
+#endif
     QQmlApplicationEngine engine;
 #ifdef Q_OS_WIN
     Waker waker{channel};
@@ -111,9 +202,12 @@ struct Runtime {
         if (!qEnvironmentVariableIsSet("QT_QPA_DISABLE_REDIRECTION_SURFACE") && qgetenv("QT_QUICK_BACKEND") != "software")
             _putenv_s("QT_QPA_DISABLE_REDIRECTION_SURFACE", "1");
         if (!qEnvironmentVariableIsSet("QT_D3D_NO_VBLANK_THREAD")) _putenv_s("QT_D3D_NO_VBLANK_THREAD", "1");
+        // One thread draws all windows, so they can share the graphics card
+        if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP")) _putenv_s("QSG_RENDER_LOOP", "basic");
         // Qt reads the C runtime's copy. Programs started from here get Windows' copy
         SetEnvironmentVariableW(L"QT_QPA_DISABLE_REDIRECTION_SURFACE", nullptr);
         SetEnvironmentVariableW(L"QT_D3D_NO_VBLANK_THREAD", nullptr);
+        SetEnvironmentVariableW(L"QSG_RENDER_LOOP", nullptr);
 #endif
         return true;
     }
